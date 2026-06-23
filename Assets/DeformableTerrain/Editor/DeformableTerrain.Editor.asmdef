@@ -1,0 +1,14 @@
+{
+    "name": "DeformableTerrain.Editor",
+    "rootNamespace": "DeformableTerrain.EditorTools",
+    "references": [],
+    "includePlatforms": [ "Editor" ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
