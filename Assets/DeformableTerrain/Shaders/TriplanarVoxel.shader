@@ -1,7 +1,8 @@
 Shader "DeformableTerrain/TriplanarVoxel"
 {
     // Triplanar terrain shader for marching-cubes meshes (no UV unwrap needed).
-    // Per-vertex material id comes from uv0.x and indexes a Texture2DArray.
+    // Texture is chosen by WORLD HEIGHT: each layer = one Texture2DArray slice, blended
+    // into the next over _TransitionBand. Feed _LayerHeights/_LayerCount from TerrainLayers.
     // ponytail: albedo-only triplanar + constant smoothness/metallic. Add a normal-map
     // array with whiteout blending when you need surface detail.
     Properties
@@ -9,6 +10,7 @@ Shader "DeformableTerrain/TriplanarVoxel"
         _AlbedoArray ("Albedo Array", 2DArray) = "" {}
         _Tiling ("World Tiling", Float) = 0.2
         _BlendSharpness ("Triplanar Sharpness", Range(1,16)) = 4
+        _TransitionBand ("Layer Transition Band", Float) = 2.0
         _Smoothness ("Smoothness", Range(0,1)) = 0.2
         _Metallic ("Metallic", Range(0,1)) = 0.0
     }
@@ -42,11 +44,16 @@ Shader "DeformableTerrain/TriplanarVoxel"
             TEXTURE2D_ARRAY(_AlbedoArray);
             SAMPLER(sampler_AlbedoArray);
 
+            #define MAX_LAYERS 8
+
             CBUFFER_START(UnityPerMaterial)
                 float _Tiling;
                 float _BlendSharpness;
+                float _TransitionBand;
                 float _Smoothness;
                 float _Metallic;
+                int _LayerCount;
+                float _LayerHeights[MAX_LAYERS]; // boundary Y to blend INTO layer i (i>=1)
             CBUFFER_END
 
             struct Attributes
@@ -95,8 +102,16 @@ Shader "DeformableTerrain/TriplanarVoxel"
                 float3 blend = pow(abs(nrm), _BlendSharpness);
                 blend /= max(dot(blend, 1.0), 1e-4);
 
-                float idx = round(IN.matId);
-                float3 albedo = SampleTriplanar(IN.positionWS, blend, idx);
+                // height-based layering: start at deepest layer, blend into each higher
+                // layer as world Y crosses its boundary (smoothstep = soft transition)
+                float y = IN.positionWS.y;
+                float3 albedo = SampleTriplanar(IN.positionWS, blend, 0);
+                [loop] for (int li = 1; li < _LayerCount; li++)
+                {
+                    float t = smoothstep(_LayerHeights[li] - _TransitionBand,
+                                         _LayerHeights[li] + _TransitionBand, y);
+                    albedo = lerp(albedo, SampleTriplanar(IN.positionWS, blend, li), t);
+                }
 
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo;
